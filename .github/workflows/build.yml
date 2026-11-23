@@ -55,12 +55,15 @@ jobs:
 
       # Publish a GitHub Release on a v* tag push, or on manual dispatch (the Action's
       # GITHUB_TOKEN creates the tag + release itself, no manual tag push needed).
+      # - v* tag push      -> a versioned release (v1.2.3) kept forever.
+      # - manual dispatch   -> overwrite the APK on a single rolling "latest" release in place.
       - name: Publish Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.0.{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('AutoDP v2.0.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'AutoDP (latest build)' }}
           target_commitish: ${{ github.sha }}
+          make_latest: true
           files: out/AutoDP-Injector.apk
           generate_release_notes: true
