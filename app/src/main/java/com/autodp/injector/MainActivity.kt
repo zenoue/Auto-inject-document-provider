@@ -1,6 +1,7 @@
 package com.autodp.injector
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -10,8 +11,11 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
+import androidx.core.os.LocaleListCompat
 import com.autodp.core.SplitApkPipeline
 import java.io.File
 import java.text.SimpleDateFormat
@@ -24,7 +28,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var logView: TextView
     private lateinit var scroll: ScrollView
     private lateinit var progress: ProgressBar
-    private lateinit var pickButton: Button
+    private lateinit var pickFileButton: Button
+    private lateinit var pickAppButton: Button
+    private lateinit var languageButton: Button
     private lateinit var shareButton: Button
 
     private var outputFile: File? = null
@@ -33,7 +39,7 @@ class MainActivity : AppCompatActivity() {
         if (uris.isNullOrEmpty()) {
             append(getString(R.string.cancelled))
         } else {
-            process(uris)
+            processUris(uris)
         }
     }
 
@@ -44,29 +50,126 @@ class MainActivity : AppCompatActivity() {
         logView = findViewById(R.id.log)
         scroll = findViewById(R.id.scroll)
         progress = findViewById(R.id.progress)
-        pickButton = findViewById(R.id.pick)
+        pickFileButton = findViewById(R.id.pick_file)
+        pickAppButton = findViewById(R.id.pick_app)
+        languageButton = findViewById(R.id.language)
         shareButton = findViewById(R.id.share)
 
-        pickButton.setOnClickListener {
-            outputFile = null
-            shareButton.visibility = View.GONE
-            logView.text = ""
+        pickFileButton.setOnClickListener {
+            resetOutput()
             picker.launch(arrayOf("*/*"))
         }
-
+        pickAppButton.setOnClickListener {
+            resetOutput()
+            pickInstalledApp()
+        }
+        languageButton.setOnClickListener { chooseLanguage() }
         shareButton.setOnClickListener { shareOutput() }
     }
 
-    private fun process(uris: List<Uri>) {
+    private fun resetOutput() {
+        outputFile = null
+        shareButton.visibility = View.GONE
+        logView.text = ""
+    }
+
+    // ---- language -----------------------------------------------------------------------
+
+    private fun chooseLanguage() {
+        val labels = arrayOf(
+            getString(R.string.lang_system),
+            getString(R.string.lang_vi),
+            getString(R.string.lang_en),
+        )
+        val tags = arrayOf("", "vi", "en")
+        AlertDialog.Builder(this)
+            .setTitle(R.string.choose_language)
+            .setItems(labels) { _, which ->
+                val locales = if (tags[which].isEmpty()) {
+                    LocaleListCompat.getEmptyLocaleList()
+                } else {
+                    LocaleListCompat.forLanguageTags(tags[which])
+                }
+                AppCompatDelegate.setApplicationLocales(locales)
+            }
+            .show()
+    }
+
+    // ---- pick installed app -------------------------------------------------------------
+
+    private data class AppItem(val label: String, val pkg: String, val info: ApplicationInfo, val isSplit: Boolean)
+
+    private fun pickInstalledApp() {
+        setBusy(true)
+        append(getString(R.string.loading_apps))
+        thread {
+            val pm = packageManager
+            val apps = pm.getInstalledApplications(0)
+                .asSequence()
+                .filter { it.sourceDir != null }
+                .map {
+                    AppItem(
+                        label = pm.getApplicationLabel(it).toString(),
+                        pkg = it.packageName,
+                        info = it,
+                        isSplit = (it.splitSourceDirs?.isNotEmpty() == true),
+                    )
+                }
+                // Split apps first (the typical antisplit target), then alphabetical.
+                .sortedWith(compareByDescending<AppItem> { it.isSplit }.thenBy { it.label.lowercase(Locale.ROOT) })
+                .toList()
+
+            runOnUiThread {
+                setBusy(false)
+                if (apps.isEmpty()) {
+                    append(getString(R.string.no_apps))
+                    return@runOnUiThread
+                }
+                val tag = getString(R.string.split_tag)
+                val labels = apps.map {
+                    (if (it.isSplit) "$tag " else "") + it.label + "\n" + it.pkg
+                }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.pick_app_title)
+                    .setItems(labels) { _, which -> processInstalledApp(apps[which]) }
+                    .show()
+            }
+        }
+    }
+
+    private fun processInstalledApp(app: AppItem) {
+        val inputs = buildList {
+            app.info.sourceDir?.let { add(File(it)) }
+            app.info.splitSourceDirs?.forEach { add(File(it)) }
+        }
+        append("App: ${app.label} (${app.pkg})")
+        append("Modules: ${inputs.size}")
+        runPipeline(inputs)
+    }
+
+    // ---- pick files ---------------------------------------------------------------------
+
+    private fun processUris(uris: List<Uri>) {
+        setBusy(true)
+        thread {
+            try {
+                val inputDir = File(cacheDir, "input_${System.currentTimeMillis()}").apply { mkdirs() }
+                append("Copying ${uris.size} file(s)…")
+                val inputs = uris.mapIndexed { index, uri -> copyToFile(uri, inputDir, index) }
+                runOnUiThread { runPipeline(inputs) }
+            } catch (t: Throwable) {
+                reportError(t)
+            }
+        }
+    }
+
+    // ---- shared pipeline ----------------------------------------------------------------
+
+    private fun runPipeline(inputs: List<File>) {
         setBusy(true)
         thread {
             try {
                 val work = File(cacheDir, "work_${System.currentTimeMillis()}")
-                val inputDir = File(work, "input").apply { mkdirs() }
-
-                append("Copying ${uris.size} file(s)…")
-                val inputs = uris.mapIndexed { index, uri -> copyToFile(uri, inputDir, index) }
-
                 val payloadDex = assets.open("payload.dex").use { it.readBytes() }
 
                 val result = SplitApkPipeline.run(
@@ -91,12 +194,16 @@ class MainActivity : AppCompatActivity() {
                     setBusy(false)
                 }
             } catch (t: Throwable) {
-                runOnUiThread {
-                    append("\n❌ ${getString(R.string.failed)}: ${t.message}")
-                    append(t.stackTraceToString())
-                    setBusy(false)
-                }
+                reportError(t)
             }
+        }
+    }
+
+    private fun reportError(t: Throwable) {
+        runOnUiThread {
+            append("\n❌ ${getString(R.string.failed)}: ${t.message}")
+            append(t.stackTraceToString())
+            setBusy(false)
         }
     }
 
@@ -133,7 +240,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun setBusy(busy: Boolean) {
         progress.visibility = if (busy) View.VISIBLE else View.GONE
-        pickButton.isEnabled = !busy
+        pickFileButton.isEnabled = !busy
+        pickAppButton.isEnabled = !busy
     }
 
     private fun append(line: String) {

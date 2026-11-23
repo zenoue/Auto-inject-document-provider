@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AutoDP Injector</string>
-    <string name="pick">Chọn file APK / split (xapk, apks, apkm, apkx, apk)</string>
+    <string name="hint">Chọn một bundle (xapk/apks/apkm/apkx) hoặc nhiều .apk, hoặc chọn thẳng một app đã cài. App sẽ tự gộp (antisplit) → chèn DocumentsProvider → ký và xuất ra &lt;package&gt;-dp.apk.</string>
+    <string name="pick_file">Chọn file (xapk / apks / apkm / apk)</string>
+    <string name="pick_app">Chọn app đã cài trên máy</string>
     <string name="share">Chia sẻ / Cài đặt APK</string>
+    <string name="language">🌐 Ngôn ngữ / Language</string>
+    <string name="choose_language">Chọn ngôn ngữ</string>
+    <string name="lang_system">Theo hệ thống</string>
+    <string name="lang_vi">Tiếng Việt</string>
+    <string name="lang_en">English</string>
     <string name="success">Hoàn tất! Đã tạo file -dp.apk</string>
     <string name="failed">Thất bại</string>
-    <string name="cancelled">Đã huỷ chọn file.</string>
-    <string name="hint">Chọn một file bundle (xapk/apks/apkm/apkx) hoặc chọn nhiều file .apk cùng lúc. App sẽ tự gộp → chèn DocumentsProvider → ký và xuất ra &lt;package&gt;-dp.apk.</string>
+    <string name="cancelled">Đã huỷ chọn.</string>
+    <string name="pick_app_title">Chọn app (có \"[split]\" = app nhiều phần)</string>
+    <string name="loading_apps">Đang tải danh sách app…</string>
+    <string name="no_apps">Không tìm thấy app nào.</string>
+    <string name="split_tag">[split]</string>
 </resources>

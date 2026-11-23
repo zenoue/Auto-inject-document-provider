@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Broken folder" launcher foreground. Keep art inside the central safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Folder body -->
+    <path
+        android:fillColor="#FFB74D"
+        android:strokeColor="#FB8C00"
+        android:strokeWidth="1.5"
+        android:pathData="M28,44 h16 l6,6 h30 a4,4 0 0 1 4,4 v26 a4,4 0 0 1 -4,4 h-52 a4,4 0 0 1 -4,-4 v-32 a4,4 0 0 1 4,-4 z" />
+
+    <!-- Jagged crack splitting the folder -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#212121"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M58,50 l-7,11 l9,5 l-8,12 l6,6" />
+</vector>

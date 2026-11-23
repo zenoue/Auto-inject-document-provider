@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AutoDP Injector</string>
+    <string name="hint">Pick a bundle (xapk/apks/apkm/apkx) or multiple .apk files, or pick an installed app directly. It merges (antisplit) → injects a DocumentsProvider → signs and outputs &lt;package&gt;-dp.apk.</string>
+    <string name="pick_file">Pick file (xapk / apks / apkm / apk)</string>
+    <string name="pick_app">Pick an installed app</string>
+    <string name="share">Share / Install APK</string>
+    <string name="language">🌐 Language / Ngôn ngữ</string>
+    <string name="choose_language">Choose language</string>
+    <string name="lang_system">System default</string>
+    <string name="lang_vi">Tiếng Việt</string>
+    <string name="lang_en">English</string>
+    <string name="success">Done! Created the -dp.apk file</string>
+    <string name="failed">Failed</string>
+    <string name="cancelled">Selection cancelled.</string>
+    <string name="pick_app_title">Pick an app (\"[split]\" = split app)</string>
+    <string name="loading_apps">Loading app list…</string>
+    <string name="no_apps">No apps found.</string>
+    <string name="split_tag">[split]</string>
+</resources>
