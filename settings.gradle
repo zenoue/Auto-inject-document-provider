@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AutoDP"
 include ":app"
+include ":core"
 include ":payload"

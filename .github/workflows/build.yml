@@ -3,7 +3,6 @@ name: Build APK
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -23,13 +22,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # ubuntu-latest ships a preinstalled Android SDK (platforms + build-tools),
-      # so no setup-android step is needed. Just accept licenses defensively.
+      # Caches the Gradle user home (downloaded deps + wrapper) across runs.
+      - name: Set up Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      # ubuntu-latest ships a preinstalled Android SDK; just accept licenses defensively.
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Run core pipeline tests (JVM)
+        run: ./gradlew :core:test --stacktrace --no-daemon
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
@@ -46,9 +51,12 @@ jobs:
           path: out/AutoDP-Injector.apk
           if-no-files-found: error
 
-      - name: Create GitHub Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # On every push to main, publish the built APK as a GitHub Release.
+      - name: Publish Release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: AutoDP v1.0.${{ github.run_number }}
           files: out/AutoDP-Injector.apk
           generate_release_notes: true

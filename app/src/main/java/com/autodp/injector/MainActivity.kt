@@ -3,15 +3,16 @@ package com.autodp.injector
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import com.autodp.core.SplitApkPipeline
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,7 +51,6 @@ class MainActivity : AppCompatActivity() {
             outputFile = null
             shareButton.visibility = View.GONE
             logView.text = ""
-            // Accept any type: xapk/apks/apkm/apkx/zip or one-or-more .apk files.
             picker.launch(arrayOf("*/*"))
         }
 
@@ -61,12 +61,33 @@ class MainActivity : AppCompatActivity() {
         setBusy(true)
         thread {
             try {
-                val result = Pipeline.run(applicationContext, uris) { line -> append(line) }
+                val work = File(cacheDir, "work_${System.currentTimeMillis()}")
+                val inputDir = File(work, "input").apply { mkdirs() }
+
+                append("Copying ${uris.size} file(s)…")
+                val inputs = uris.mapIndexed { index, uri -> copyToFile(uri, inputDir, index) }
+
+                val payloadDex = assets.open("payload.dex").use { it.readBytes() }
+
+                val result = SplitApkPipeline.run(
+                    inputs = inputs,
+                    payloadDex = payloadDex,
+                    keystore = { assets.open("debug.p12") },
+                    storePassword = "android".toCharArray(),
+                    alias = "autodp",
+                    keyPassword = "android".toCharArray(),
+                    workDir = work,
+                    outputDir = getExternalFilesDir("output") ?: filesDir,
+                    log = { line -> append(line) },
+                )
+
+                work.deleteRecursively()
+
                 runOnUiThread {
-                    outputFile = result.outputFile
+                    outputFile = result.output
                     shareButton.visibility = View.VISIBLE
                     append("\n✅ ${getString(R.string.success)}")
-                    append("→ ${result.outputFile.absolutePath}")
+                    append("→ ${result.output.absolutePath}")
                     setBusy(false)
                 }
             } catch (t: Throwable) {
@@ -77,6 +98,26 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** Copies a SAF uri into a local file, preserving its display name so the extension is kept. */
+    private fun copyToFile(uri: Uri, dir: File, index: Int): File {
+        val name = displayName(uri) ?: "input_$index.apk"
+        val file = File(dir, "${index}_$name")
+        contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        } ?: throw IllegalStateException("Cannot open: $uri")
+        return file
+    }
+
+    private fun displayName(uri: Uri): String? {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) return cursor.getString(idx)
+            }
+        }
+        return uri.lastPathSegment
     }
 
     private fun shareOutput() {

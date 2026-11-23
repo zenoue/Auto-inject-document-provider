@@ -1,65 +1,58 @@
 # AutoDP Injector
 
-App Android tự động: chọn **mọi loại APK split** (`.xapk`, `.apks`, `.apkm`, `.apkx`, hoặc nhiều `.apk`) → **gộp** thành một APK → **chèn `DocumentsProvider`** (lộ thư mục `/data/data/<package>` qua SAF) → **ký lại** → xuất ra `**<package>-dp.apk**`. Toàn bộ chạy trên điện thoại, không cần PC, không cần root.
+App Android tự động: chọn **mọi loại APK split** (`.xapk`, `.apks`, `.apkm`, `.apkx`, hoặc nhiều `.apk`) → **gộp** thành một APK → **chèn `DocumentsProvider`** (lộ thư mục `/data/data/<package>` qua SAF) → **ký lại** → xuất ra **`<package>-dp.apk`**. Chạy hoàn toàn trên điện thoại, không cần PC, không cần root.
 
 > ⚠️ Chỉ dùng cho app của chính bạn hoặc app bạn được phép chỉnh sửa.
 
-## Luồng hoạt động
+## Kiến trúc
 
-```
-Chọn file ──► Giải nén/sao chép các .apk ──► ApkBundle.mergeModules()
-          ──► chèn <provider> vào AndroidManifest + thêm payload.dex
-          ──► apksig ký (v1/v2/v3) ──► <package>-dp.apk
-```
-
-| Thành phần | Vai trò | Thư viện |
+| Module | Loại | Vai trò |
 |---|---|---|
-| `Pipeline.kt` | Điều phối toàn bộ | — |
-| `Merger` (trong Pipeline) | Gộp split APK | `io.github.reandroid:ARSCLib` |
-| `Injector.kt` | Sửa manifest nhị phân + thêm dex | ARSCLib |
-| `Signer.kt` | Ký APK | `com.android.tools.build:apksig` |
-| `payload/` | Lớp `DataDocumentsProvider` (biên dịch thành `payload.dex`) | Chỉ API framework |
+| **`:core`** | JVM thuần (Kotlin) | Toàn bộ logic: gộp split, chèn provider, ký. Không phụ thuộc Android → **test được trên JVM** |
+| **`:app`** | Android | Giao diện, chọn file (SAF), đọc asset, gọi `:core`, chia sẻ kết quả |
+| **`:payload`** | Android | Lớp `DataDocumentsProvider` → biên dịch ra `payload.dex` (chỉ dùng API framework) |
 
-## Thiết kế payload (điểm mấu chốt)
-
-Module `:payload` là một app Android tối giản, **không phụ thuộc androidx/kotlin**, chỉ chứa `DataDocumentsProvider`. Khi build, Gradle task `extractPayloadDex` lấy `classes.dex` của nó copy vào `app/src/main/assets/payload.dex`. Dex này:
-
-- Không tham chiếu class riêng của app đích → **không xung đột** khi gộp vào bất kỳ APK nào.
-- Đọc `authority` từ `ProviderInfo` lúc chạy → **một dex dùng cho mọi package**, không cần biên dịch lại theo từng app.
-- Khi gộp, nó được thêm làm `classesN.dex` kế tiếp; ART tự nạp.
-
-Manifest được chèn:
-```xml
-<provider android:name="com.autodp.payload.DataDocumentsProvider"
-    android:authorities="<pkg>.autodp.documents"
-    android:exported="true" android:grantUriPermissions="true"
-    android:permission="android.permission.MANAGE_DOCUMENTS">
-    <intent-filter>
-        <action android:name="android.content.action.DOCUMENTS_PROVIDER"/>
-    </intent-filter>
-</provider>
 ```
+Chọn file ─► copy về cache ─► SplitApkPipeline.run():
+     ApkBundle.mergeModules()  (ARSCLib)
+   ► ProviderInjector: thêm <provider> vào manifest + payload.dex
+   ► ApkResigner: ký v1/v2/v3  (apksig)
+   ► <package>-dp.apk
+```
+
+## Đã kiểm thử
+
+`core/src/test/kotlin/.../PipelineTest.kt` tự sinh bộ split APK mẫu rồi chạy **full merge → inject → sign** và kiểm:
+- apksig xác minh chữ ký (v1/v2/v3) ✓
+- manifest có `<provider>` đúng class, đúng `authorities`, quyền `MANAGE_DOCUMENTS` ✓
+- có `<action>` `DOCUMENTS_PROVIDER` ✓
+- `payload.dex` đã được thêm (≥ 2 dex) ✓
+- giữ nguyên package ✓
+
+Test này chạy trong CI trước mỗi lần build.
+
+## Build / Test
+
+```bash
+# Test logic lõi (JVM, không cần Android SDK):
+./gradlew :core:test
+
+# Build APK (cần Android SDK):
+./gradlew :app:assembleDebug
+# → app/build/outputs/apk/debug/app-debug.apk
+```
+
+## CI/CD (GitHub Actions)
+
+`.github/workflows/build.yml`:
+- Chạy `:core:test` → build `:app:assembleDebug`.
+- Cache Gradle giữa các lần build (`gradle/actions/setup-gradle`).
+- Mỗi lần push lên `main` → tự tạo **Release** `v1.0.<run_number>` kèm `AutoDP-Injector.apk`.
+
+## Payload (điểm mấu chốt)
+
+`:payload` biên dịch riêng thành `payload.dex`, Gradle task `extractPayloadDex` copy vào `app/src/main/assets`. Dex này **không tham chiếu class của app đích** nên gộp vào APK nào cũng không xung đột, và đọc `authority` lúc chạy nên **một dex dùng cho mọi app**.
 
 ## Ký
 
-Dùng keystore debug đóng gói sẵn tại `app/src/main/assets/debug.p12` (PKCS12, pass/alias: `android`/`autodp`) để quá trình **tự động hoàn toàn**. Muốn dùng khóa riêng: thay file `.p12` và sửa `Signer.kt`.
-
-## Build
-
-Cần **Android Studio / Android SDK** (container tạo repo này không có SDK nên chưa build thử được — xem mục Lưu ý).
-
-```bash
-./gradlew :app:assembleDebug
-# APK cài: app/build/outputs/apk/debug/app-debug.apk
-```
-
-## Lưu ý về version thư viện (cần xác minh khi build)
-
-Các API của ARSCLib dưới đây được tham chiếu từ nhánh `master`; nếu `1.4.0` khác chữ ký, hãy nâng version hoặc chỉnh lại:
-- `ApkBundle.loadApkDirectory` / `mergeModules`
-- `ApkModule.getAndroidManifest` / `listDexFiles` / `add(InputSource)` / `writeApk`
-- `ResXmlElement.newElement` / `getOrCreateAndroidAttribute`
-- `AttributeValue.setValueAsString` / `setValueAsBoolean`
-- `com.reandroid.archive.ByteInputSource(byte[], String)`
-
-Nếu có lỗi biên dịch ở các điểm trên, kiểm tra Javadoc của ARSCLib đúng version trong `app/build.gradle`.
+Dùng keystore debug đóng sẵn `app/src/main/assets/debug.p12` (PKCS12, pass/alias: `android`/`autodp`) để quá trình tự động hoàn toàn. Lưu ý: ký bằng key khác key gốc → **không cài đè bản gốc / không lên Play được**; muốn vậy phải ký đúng key gốc.

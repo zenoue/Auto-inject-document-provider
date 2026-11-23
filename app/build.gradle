@@ -41,10 +41,8 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
 
-    // APK read / merge / binary-manifest editing.
-    implementation 'io.github.reandroid:ARSCLib:1.4.0'
-    // APK signing (v1/v2/v3).
-    implementation 'com.android.tools.build:apksig:8.6.1'
+    // Pure-JVM pipeline (merge + inject + sign); pulls ARSCLib + apksig transitively.
+    implementation project(':core')
 }
 
 // ---------------------------------------------------------------------------

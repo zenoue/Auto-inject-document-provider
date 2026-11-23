@@ -1,4 +1,4 @@
-package com.autodp.injector
+package com.autodp.core
 
 import com.reandroid.apk.ApkModule
 import com.reandroid.app.AndroidManifest
@@ -6,9 +6,9 @@ import com.reandroid.archive.ByteInputSource
 
 /**
  * Injects the pre-compiled DocumentsProvider dex and its <provider> manifest declaration
- * into a merged [ApkModule]. Framework attribute resource IDs are stable public values.
+ * into a merged [ApkModule]. Pure ARSCLib, no Android dependencies.
  */
-object Injector {
+object ProviderInjector {
 
     const val PROVIDER_CLASS = "com.autodp.payload.DataDocumentsProvider"
     private const val AUTHORITY_SUFFIX = ".autodp.documents"
