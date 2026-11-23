@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal manifest. Only classes.dex from the built APK is consumed; this file is
+     never injected into the target. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

@@ -1,0 +1,69 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.autodp.injector'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.autodp.injector"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/*.kotlin_module', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*']
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+
+    // APK read / merge / binary-manifest editing.
+    implementation 'io.github.reandroid:ARSCLib:1.4.0'
+    // APK signing (v1/v2/v3).
+    implementation 'com.android.tools.build:apksig:8.6.1'
+}
+
+// ---------------------------------------------------------------------------
+// Build the :payload module and copy its single classes.dex into this app's
+// assets as payload.dex, so it can be injected into target APKs at runtime.
+// ---------------------------------------------------------------------------
+def payloadApk = { ->
+    def dir = project(':payload').layout.buildDirectory.dir('outputs/apk/release').get().asFile
+    return new File(dir, 'payload-release-unsigned.apk')
+}
+
+tasks.register('extractPayloadDex', Copy) {
+    dependsOn ':payload:assembleRelease'
+    from { zipTree(payloadApk()) }
+    include 'classes.dex'
+    into layout.projectDirectory.dir('src/main/assets')
+    rename 'classes.dex', 'payload.dex'
+}
+
+tasks.named('preBuild') {
+    dependsOn 'extractPayloadDex'
+}

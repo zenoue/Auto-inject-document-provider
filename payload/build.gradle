@@ -1,0 +1,38 @@
+// Payload module. Builds a standalone classes.dex that contains ONLY the injected
+// DocumentsProvider, with no androidx / kotlin dependencies, so the dex can be merged
+// into any target APK without class collisions.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.autodp.payload'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.autodp.payload"
+        minSdk 19
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildFeatures {
+        buildConfig = false
+    }
+
+    buildTypes {
+        release {
+            // Keep the provider class intact: no shrinking, no obfuscation.
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// No dependencies on purpose: the payload must reference framework classes only.
+dependencies { }
