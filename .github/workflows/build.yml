@@ -1,8 +1,9 @@
-name: Build APK
+name: Build & Release APK
 
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -33,6 +34,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # Proves the antisplit -> inject -> sign pipeline on self-generated xapk + apkm bundles.
       - name: Run core pipeline tests (JVM)
         run: ./gradlew :core:test --stacktrace --no-daemon
 
@@ -44,19 +46,19 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/debug/app-debug.apk out/AutoDP-Injector.apk
 
-      - name: Upload artifact
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: AutoDP-Injector-apk
           path: out/AutoDP-Injector.apk
           if-no-files-found: error
 
-      # On every push to main, publish the built APK as a GitHub Release.
+      # Publish a GitHub Release whenever a v* tag is pushed.
       - name: Publish Release
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: AutoDP v1.0.${{ github.run_number }}
+          tag_name: ${{ github.ref_name }}
+          name: AutoDP ${{ github.ref_name }}
           files: out/AutoDP-Injector.apk
           generate_release_notes: true

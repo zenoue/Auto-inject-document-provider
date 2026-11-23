@@ -8,8 +8,11 @@ import java.security.PrivateKey
 import java.security.cert.X509Certificate
 
 /**
- * Signs an APK with a PKCS12 keystore. Produces a v1 + v2 + v3 signed, installable APK.
- * Pure JVM, usable on both Android and desktop.
+ * Signs an APK with a PKCS12 keystore, producing a v1 + v2 + v3 signed, installable APK.
+ *
+ * Note on tooling: `apktool` itself does NOT sign APKs (it only decodes/rebuilds). The real
+ * signer is Google's apksig (the library behind `apksigner`), which is what we use here so the
+ * whole flow runs on-device with no native binaries.
  */
 object ApkResigner {
 

@@ -1,6 +1,5 @@
 package com.autodp.core
 
-import com.reandroid.apk.ApkBundle
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
@@ -8,8 +7,16 @@ import java.util.zip.ZipInputStream
 
 /**
  * End-to-end, Android-free pipeline:
- * inputs (apk files and/or zip bundles xapk/apks/apkm/apkx) -> merge -> inject DocumentsProvider
- * -> sign -> single installable <package>-dp.apk.
+ *
+ *   inputs (.apk and/or bundles: xapk / apks / apkm / apkx / zip)
+ *     -> extract modules
+ *     -> AntiSplit.merge  (merge + strip split metadata)
+ *     -> ProviderInjector (add DocumentsProvider + payload.dex)
+ *     -> ApkResigner      (v1/v2/v3)
+ *     -> <package>-dp.apk
+ *
+ * Everything is pure JVM / ARSCLib / apksig, so it is unit-tested on the JVM and runs
+ * unchanged inside the Android app.
  */
 object SplitApkPipeline {
 
@@ -38,6 +45,34 @@ object SplitApkPipeline {
         val splitDir = File(workDir, "splits").apply { mkdirs() }
 
         log("Extracting input…")
+        val parts = extractModules(inputs, splitDir, log)
+        require(parts > 0) { "No .apk found in the selected file(s)" }
+        log("Found $parts APK part(s).")
+
+        log("Antisplit: merging modules…")
+        val module = AntiSplit.merge(splitDir, log)
+
+        log("Injecting DocumentsProvider…")
+        val injected = ProviderInjector.inject(module, payloadDex)
+        log("package   = ${injected.packageName}")
+        log("authority = ${injected.authority}")
+
+        val unsigned = File(workDir, "merged-unsigned.apk")
+        log("Writing merged APK…")
+        module.writeApk(unsigned)
+        module.close()
+
+        outputDir.mkdirs()
+        val output = File(outputDir, "${injected.packageName}-dp.apk")
+        log("Signing (apksig v1/v2/v3)…")
+        ApkResigner.sign(keystore(), storePassword, alias, keyPassword, unsigned, output)
+
+        log("Done: ${output.absolutePath}")
+        return Result(output, injected.packageName, injected.authority, parts)
+    }
+
+    /** Copies/extracts every .apk from [inputs] into [splitDir]. Returns the module count. */
+    private fun extractModules(inputs: List<File>, splitDir: File, log: (String) -> Unit): Int {
         var parts = 0
         for (file in inputs) {
             val ext = file.name.substringAfterLast('.', "").lowercase(Locale.US)
@@ -51,32 +86,7 @@ object SplitApkPipeline {
                 unzipApks(file, splitDir, parts)
             }
         }
-        require(parts > 0) { "No .apk found in the selected file(s)" }
-        log("Found $parts APK part(s).")
-
-        log("Merging with ARSCLib…")
-        val bundle = ApkBundle()
-        bundle.loadApkDirectory(splitDir)
-        val module = bundle.mergeModules()
-        module.setExtractNativeLibs(false)
-
-        log("Injecting DocumentsProvider…")
-        val injected = ProviderInjector.inject(module, payloadDex)
-        log("package = ${injected.packageName}")
-        log("authority = ${injected.authority}")
-
-        val unsigned = File(workDir, "merged-unsigned.apk")
-        log("Writing merged APK…")
-        module.writeApk(unsigned)
-        bundle.close()
-
-        outputDir.mkdirs()
-        val output = File(outputDir, "${injected.packageName}-dp.apk")
-        log("Signing…")
-        ApkResigner.sign(keystore(), storePassword, alias, keyPassword, unsigned, output)
-
-        log("Done: ${output.absolutePath}")
-        return Result(output, injected.packageName, injected.authority, parts)
+        return parts
     }
 
     private fun unzipApks(file: File, splitDir: File, startIndex: Int): Int {
