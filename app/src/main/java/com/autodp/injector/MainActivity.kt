@@ -1,15 +1,11 @@
 package com.autodp.injector
 
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -46,6 +42,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val appPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val pkg = res.data?.getStringExtra(AppPickerActivity.EXTRA_PACKAGE)
+        if (res.resultCode == RESULT_OK && pkg != null) {
+            processInstalledApp(pkg)
+        } else {
+            append(getString(R.string.cancelled))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -64,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         }
         pickAppButton.setOnClickListener {
             resetOutput()
-            pickInstalledApp()
+            appPicker.launch(Intent(this, AppPickerActivity::class.java))
         }
         languageButton.setOnClickListener { chooseLanguage() }
         shareButton.setOnClickListener { shareOutput() }
@@ -98,71 +103,20 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // ---- pick installed app -------------------------------------------------------------
+    // ---- pick installed app (handled by AppPickerActivity) ------------------------------
 
-    private data class AppItem(val label: String, val pkg: String, val info: ApplicationInfo, val isSplit: Boolean)
-
-    private fun pickInstalledApp() {
-        setBusy(true)
-        append(getString(R.string.loading_apps))
-        thread {
-            val pm = packageManager
-            val apps = pm.getInstalledApplications(0)
-                .asSequence()
-                .filter { it.sourceDir != null }
-                .map {
-                    AppItem(
-                        label = pm.getApplicationLabel(it).toString(),
-                        pkg = it.packageName,
-                        info = it,
-                        isSplit = (it.splitSourceDirs?.isNotEmpty() == true),
-                    )
-                }
-                // Split apps first (the typical antisplit target), then alphabetical.
-                .sortedWith(compareByDescending<AppItem> { it.isSplit }.thenBy { it.label.lowercase(Locale.ROOT) })
-                .toList()
-
-            runOnUiThread {
-                setBusy(false)
-                if (apps.isEmpty()) {
-                    append(getString(R.string.no_apps))
-                    return@runOnUiThread
-                }
-                val adapter = AppAdapter(apps)
-                AlertDialog.Builder(this)
-                    .setTitle(R.string.pick_app_title)
-                    .setAdapter(adapter) { _, which -> processInstalledApp(apps[which]) }
-                    .show()
-            }
+    private fun processInstalledApp(pkg: String) {
+        val info = try {
+            packageManager.getApplicationInfo(pkg, 0)
+        } catch (t: Throwable) {
+            append("\n❌ ${getString(R.string.failed)}: $pkg (${t.message})")
+            return
         }
-    }
-
-    /** List adapter that shows each installed app's real icon + label + package. */
-    private inner class AppAdapter(private val items: List<AppItem>) :
-        ArrayAdapter<AppItem>(this, R.layout.row_app, items) {
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: layoutInflater.inflate(R.layout.row_app, parent, false)
-            val item = items[position]
-            val icon = view.findViewById<ImageView>(R.id.app_icon)
-            try {
-                icon.setImageDrawable(packageManager.getApplicationIcon(item.info))
-            } catch (_: Throwable) {
-                icon.setImageResource(android.R.drawable.sym_def_app_icon)
-            }
-            val tag = if (item.isSplit) getString(R.string.split_tag) + " " else ""
-            view.findViewById<TextView>(R.id.app_label).text = tag + item.label
-            view.findViewById<TextView>(R.id.app_pkg).text = item.pkg
-            return view
-        }
-    }
-
-    private fun processInstalledApp(app: AppItem) {
         val inputs = buildList {
-            app.info.sourceDir?.let { add(File(it)) }
-            app.info.splitSourceDirs?.forEach { add(File(it)) }
+            info.sourceDir?.let { add(File(it)) }
+            info.splitSourceDirs?.forEach { add(File(it)) }
         }
-        append("App: ${app.label} (${app.pkg})")
+        append("App: $pkg")
         append("Modules: ${inputs.size}")
         runPipeline(inputs)
     }

@@ -17,4 +17,8 @@
     <string name="loading_apps">Đang tải danh sách app…</string>
     <string name="no_apps">Không tìm thấy app nào.</string>
     <string name="split_tag">[split]</string>
+    <string name="search_hint">Tìm theo tên hoặc package…</string>
+    <string name="clear">Xoá</string>
+    <string name="show_system">Hiện app hệ thống</string>
+    <string name="app_count">Hiển thị %1$d / %2$d app</string>
 </resources>
