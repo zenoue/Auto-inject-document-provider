@@ -23,4 +23,6 @@
     <string name="app_count">Showing %1$d / %2$d apps</string>
     <string name="spoof_install_source">Spoof install source — pretend it was installed from Google Play</string>
     <string name="spoof_signature">Spoof signature — app sees the original signature (not Play Integrity)</string>
+    <string name="copy_log">Copy log</string>
+    <string name="log_copied">Log copied</string>
 </resources>

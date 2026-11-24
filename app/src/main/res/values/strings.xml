@@ -23,4 +23,6 @@
     <string name="app_count">Hiển thị %1$d / %2$d app</string>
     <string name="spoof_install_source">Spoof install source — giả như cài từ Google Play</string>
     <string name="spoof_signature">Spoof signature — app thấy chữ ký gốc (không qua Play Integrity)</string>
+    <string name="copy_log">Sao chép log</string>
+    <string name="log_copied">Đã sao chép log</string>
 </resources>

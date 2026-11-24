@@ -1,5 +1,8 @@
 package com.autodp.injector
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -10,6 +13,7 @@ import android.widget.CheckBox
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -78,6 +82,13 @@ class MainActivity : AppCompatActivity() {
         }
         languageButton.setOnClickListener { chooseLanguage() }
         shareButton.setOnClickListener { shareOutput() }
+        findViewById<Button>(R.id.copy_log).setOnClickListener { copyLog() }
+    }
+
+    private fun copyLog() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("AutoDP log", logView.text))
+        Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun resetOutput() {

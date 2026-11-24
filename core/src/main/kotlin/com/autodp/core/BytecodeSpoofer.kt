@@ -4,6 +4,7 @@ import com.reandroid.apk.ApkModule
 import com.reandroid.archive.ByteInputSource
 import com.reandroid.dex.key.MethodKey
 import com.reandroid.dex.model.DexFile
+import com.reandroid.dex.model.DexInstruction
 import java.io.ByteArrayOutputStream
 
 /**
@@ -79,14 +80,20 @@ object BytecodeSpoofer {
         var total = 0
         for (dex in module.listDexFiles()) {
             val name = dex.alias
-            val bytes = dex.openStream().use { it.readBytes() }
-            val (patched, count) = patchDex(bytes, redirects)
-            if (count > 0) {
-                module.removeInputSource(name)
-                module.add(ByteInputSource(patched, name))
-                log("Spoof: patched $name ($count call site(s))")
+            try {
+                val bytes = dex.openStream().use { it.readBytes() }
+                val (patched, count) = patchDex(bytes, redirects)
+                if (count > 0) {
+                    module.removeInputSource(name)
+                    module.add(ByteInputSource(patched, name))
+                    log("Spoof: patched $name ($count call site(s))")
+                }
+                total += count
+            } catch (oom: OutOfMemoryError) {
+                log("Spoof: skipped $name — too large to patch (out of memory). APK still built.")
+            } catch (t: Throwable) {
+                log("Spoof: skipped $name — ${t.message}. APK still built.")
             }
-            total += count
         }
         log("Spoof: $total call site(s) redirected in total.")
         return total
@@ -94,11 +101,19 @@ object BytecodeSpoofer {
 
     /** Rewrites matching invoke call sites in a single dex. Returns (bytes, redirectedCount). */
     fun patchDex(bytes: ByteArray, redirects: Map<String, String>): Pair<ByteArray, Int> {
+        // Cheap pre-scan: if none of the target method names appear in this dex's raw bytes,
+        // skip the expensive full-model load entirely. Most dex files in a big app don't
+        // reference these methods, so this avoids loading them (and the OOM that caused).
+        val targetNames = redirects.keys.map { methodNameOf(it) }.distinct()
+        if (targetNames.none { bytesContains(bytes, it) }) return bytes to 0
+
         val dex = DexFile.read(bytes)
-        var count = 0
-        // Snapshot all instructions before editing to avoid mutating during iteration.
-        val instructions = dex.dexInstructions.asSequence().toList()
-        for (ins in instructions) {
+        // Collect only the matching instructions (tiny), not a snapshot of every instruction.
+        val matches = ArrayList<DexInstruction>()
+        val helpers = ArrayList<String>()
+        val iterator = dex.dexInstructions
+        while (iterator.hasNext()) {
+            val ins = iterator.next()
             val key = try {
                 ins.key
             } catch (_: Throwable) {
@@ -106,15 +121,42 @@ object BytecodeSpoofer {
             }
             if (key !is MethodKey) continue
             val helper = redirects[key.toString()] ?: continue
-            val registers = ins.registers.joinToString(", ") { "v$it" }
-            ins.replaceWithSmali("invoke-static {$registers}, $helper")
-            count++
+            matches.add(ins)
+            helpers.add(helper)
         }
-        if (count == 0) return bytes to 0
+        if (matches.isEmpty()) return bytes to 0
+
+        for (i in matches.indices) {
+            val ins = matches[i]
+            val registers = ins.registers.joinToString(", ") { "v$it" }
+            ins.replaceWithSmali("invoke-static {$registers}, ${helpers[i]}")
+        }
         dex.refreshFull()
-        val out = ByteArrayOutputStream()
+        val out = ByteArrayOutputStream(bytes.size)
         dex.write(out)
-        return out.toByteArray() to count
+        return out.toByteArray() to matches.size
+    }
+
+    /** Extracts the bare method name from a full method key `Lx/Y;->name(args)ret`. */
+    private fun methodNameOf(methodKey: String): String {
+        val start = methodKey.indexOf("->")
+        val open = methodKey.indexOf('(', startIndex = if (start >= 0) start else 0)
+        return if (start >= 0 && open > start) methodKey.substring(start + 2, open) else methodKey
+    }
+
+    /** Allocation-free ASCII substring search over a byte array. */
+    private fun bytesContains(haystack: ByteArray, needle: String): Boolean {
+        val n = needle.length
+        if (n == 0) return true
+        val limit = haystack.size - n
+        var i = 0
+        while (i <= limit) {
+            var j = 0
+            while (j < n && haystack[i + j] == needle[j].code.toByte()) j++
+            if (j == n) return true
+            i++
+        }
+        return false
     }
 
     /** Embeds the original signer certificates as assets the runtime helper reads back. */
