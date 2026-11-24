@@ -15,9 +15,26 @@ android {
         versionName "2.0"
     }
 
+    // Sign every build (debug + release) with ONE committed keystore so the app's
+    // signature is stable across CI runs. Otherwise each CI run signs with a fresh
+    // auto-generated debug key and new releases can't install over the previous one.
+    signingConfigs {
+        stable {
+            storeFile file('src/main/assets/debug.p12')
+            storePassword 'android'
+            keyAlias 'autodp'
+            keyPassword 'android'
+            storeType 'PKCS12'
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.stable
         }
     }
 

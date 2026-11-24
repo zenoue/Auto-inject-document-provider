@@ -6,7 +6,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -125,15 +128,32 @@ class MainActivity : AppCompatActivity() {
                     append(getString(R.string.no_apps))
                     return@runOnUiThread
                 }
-                val tag = getString(R.string.split_tag)
-                val labels = apps.map {
-                    (if (it.isSplit) "$tag " else "") + it.label + "\n" + it.pkg
-                }.toTypedArray()
+                val adapter = AppAdapter(apps)
                 AlertDialog.Builder(this)
                     .setTitle(R.string.pick_app_title)
-                    .setItems(labels) { _, which -> processInstalledApp(apps[which]) }
+                    .setAdapter(adapter) { _, which -> processInstalledApp(apps[which]) }
                     .show()
             }
+        }
+    }
+
+    /** List adapter that shows each installed app's real icon + label + package. */
+    private inner class AppAdapter(private val items: List<AppItem>) :
+        ArrayAdapter<AppItem>(this, R.layout.row_app, items) {
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView ?: layoutInflater.inflate(R.layout.row_app, parent, false)
+            val item = items[position]
+            val icon = view.findViewById<ImageView>(R.id.app_icon)
+            try {
+                icon.setImageDrawable(packageManager.getApplicationIcon(item.info))
+            } catch (_: Throwable) {
+                icon.setImageResource(android.R.drawable.sym_def_app_icon)
+            }
+            val tag = if (item.isSplit) getString(R.string.split_tag) + " " else ""
+            view.findViewById<TextView>(R.id.app_label).text = tag + item.label
+            view.findViewById<TextView>(R.id.app_pkg).text = item.pkg
+            return view
         }
     }
 
