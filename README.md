@@ -54,6 +54,23 @@ Gộp split mà **không xoá split-metadata** là nguyên nhân kinh điển g�
 
 Sau khi cài APK đã xử lý, app sẽ xuất hiện trong **thanh bên của Files app** và mọi SAF client.
 
+## Spoof (vá bytecode, tùy chọn)
+
+Hai toggle (mặc định TẮT), vá bytecode app bằng engine dex của ARSCLib — cùng kỹ thuật
+ReVanced/Morphe, chạy on-device:
+
+- **Spoof install source** — đổi mọi lời gọi `PackageManager.getInstallerPackageName` /
+  `InstallSourceInfo.*` → trả về `com.android.vending` (lừa app tưởng cài từ Google Play).
+- **Spoof signature** — đổi `PackageManager.getPackageInfo(..., GET_SIGNATURES/GET_SIGNING_CERTIFICATES)`
+  để app thấy **chữ ký gốc** (nhúng cert gốc làm asset lúc vá, helper đọc lại lúc chạy).
+
+Cơ chế: mỗi `invoke-virtual {regs}, Target;->m(args)ret` → `invoke-static {regs},
+Lcom/autodp/payload/Spoof;->m(Target, args)ret` (giữ nguyên thanh ghi). Helper `Spoof` nằm
+trong `payload.dex`, **fail-open** (lỗi gì cũng trả về giá trị thật, không làm app crash).
+
+> ⚠️ Chỉ ảnh hưởng **code trong tiến trình app**. KHÔNG qua **Play Integrity / SafetyNet**
+> (chứng thực phần cứng/ngoài tiến trình). Vá bytecode phụ thuộc từng app.
+
 ## Đã kiểm thử (chạy trong CI trước mỗi build)
 
 `core/src/test/.../PipelineTest.kt` **tự sinh** bộ split (base + config.arm64_v8a + config.xxhdpi,

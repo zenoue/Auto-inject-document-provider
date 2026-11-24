@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,6 +32,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pickAppButton: Button
     private lateinit var languageButton: Button
     private lateinit var shareButton: Button
+    private lateinit var spoofInstallSourceCheck: CheckBox
+    private lateinit var spoofSignatureCheck: CheckBox
 
     private var outputFile: File? = null
 
@@ -62,6 +65,8 @@ class MainActivity : AppCompatActivity() {
         pickAppButton = findViewById(R.id.pick_app)
         languageButton = findViewById(R.id.language)
         shareButton = findViewById(R.id.share)
+        spoofInstallSourceCheck = findViewById(R.id.spoof_install_source)
+        spoofSignatureCheck = findViewById(R.id.spoof_signature)
 
         pickFileButton.setOnClickListener {
             resetOutput()
@@ -141,6 +146,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun runPipeline(inputs: List<File>) {
         setBusy(true)
+        val spoofInstallSource = spoofInstallSourceCheck.isChecked
+        val spoofSignature = spoofSignatureCheck.isChecked
         thread {
             try {
                 val work = File(cacheDir, "work_${System.currentTimeMillis()}")
@@ -156,6 +163,8 @@ class MainActivity : AppCompatActivity() {
                     workDir = work,
                     outputDir = getExternalFilesDir("output") ?: filesDir,
                     log = { line -> append(line) },
+                    spoofInstallSource = spoofInstallSource,
+                    spoofSignature = spoofSignature,
                 )
 
                 work.deleteRecursively()

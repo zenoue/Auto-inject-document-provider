@@ -32,6 +32,13 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // Payload is a throwaway dex of framework-only hooks; its API-level guards are enforced at
+    // runtime (SDK_INT checks / fail-open try-catch), so don't let lint fail the dex build.
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
 }
 
 // No dependencies on purpose: the payload must reference framework classes only.

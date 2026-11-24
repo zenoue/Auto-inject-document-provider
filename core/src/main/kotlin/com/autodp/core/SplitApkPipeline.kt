@@ -1,5 +1,6 @@
 package com.autodp.core
 
+import com.android.apksig.ApkVerifier
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
@@ -39,6 +40,8 @@ object SplitApkPipeline {
         workDir: File,
         outputDir: File,
         log: (String) -> Unit,
+        spoofInstallSource: Boolean = false,
+        spoofSignature: Boolean = false,
     ): Result {
         require(inputs.isNotEmpty()) { "No input selected" }
 
@@ -49,8 +52,17 @@ object SplitApkPipeline {
         require(parts > 0) { "No .apk found in the selected file(s)" }
         log("Found $parts APK part(s).")
 
+        // Capture the original signer certificate(s) BEFORE merging/re-signing (for signature spoof).
+        val originalSignatures =
+            if (spoofSignature) extractOriginalSignatures(splitDir, log) else emptyList()
+
         log("Antisplit: merging modules…")
         val module = AntiSplit.merge(splitDir, log)
+
+        if (spoofInstallSource || spoofSignature) {
+            log("Applying spoof patches…")
+            BytecodeSpoofer.apply(module, spoofInstallSource, spoofSignature, originalSignatures, log)
+        }
 
         log("Injecting DocumentsProvider…")
         val injected = ProviderInjector.inject(module, payloadDex)
@@ -69,6 +81,27 @@ object SplitApkPipeline {
 
         log("Done: ${output.absolutePath}")
         return Result(output, injected.packageName, injected.authority, parts)
+    }
+
+    /** Reads the original signer certificate(s) (DER) from any signed module under [splitDir]. */
+    private fun extractOriginalSignatures(splitDir: File, log: (String) -> Unit): List<ByteArray> {
+        val apks = splitDir.listFiles { f -> f.extension.equals("apk", true) }?.sorted() ?: emptyList()
+        for (apk in apks) {
+            try {
+                val result = ApkVerifier.Builder(apk).build().verify()
+                if (result.isVerified) {
+                    val der = result.signerCertificates.map { it.encoded }
+                    if (der.isNotEmpty()) {
+                        log("Captured ${der.size} original signer certificate(s) from ${apk.name}")
+                        return der
+                    }
+                }
+            } catch (_: Throwable) {
+                // try next module
+            }
+        }
+        log("No verifiable original signature found in inputs.")
+        return emptyList()
     }
 
     /** Copies/extracts every .apk from [inputs] into [splitDir]. Returns the module count. */

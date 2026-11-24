@@ -22,6 +22,19 @@
         android:paddingTop="4dp"
         android:paddingBottom="12dp" />
 
+    <CheckBox
+        android:id="@+id/spoof_install_source"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/spoof_install_source" />
+
+    <CheckBox
+        android:id="@+id/spoof_signature"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="@string/spoof_signature" />
+
     <Button
         android:id="@+id/pick_file"
         android:layout_width="match_parent"
