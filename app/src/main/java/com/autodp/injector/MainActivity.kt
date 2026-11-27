@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import com.autodp.core.SigningConfig
 import com.autodp.core.SplitApkPipeline
 import java.io.File
 import java.text.SimpleDateFormat
@@ -55,6 +56,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         shareButton.setOnClickListener { shareOutput() }
+
+        findViewById<Button>(R.id.openEditor).setOnClickListener {
+            startActivity(Intent(this, ApkEditorActivity::class.java))
+        }
     }
 
     private fun process(uris: List<Uri>) {
@@ -72,10 +77,10 @@ class MainActivity : AppCompatActivity() {
                 val result = SplitApkPipeline.run(
                     inputs = inputs,
                     payloadDex = payloadDex,
-                    keystore = { assets.open("debug.p12") },
-                    storePassword = "android".toCharArray(),
-                    alias = "autodp",
-                    keyPassword = "android".toCharArray(),
+                    keystore = { assets.open(SigningConfig.KEYSTORE_ASSET) },
+                    storePassword = SigningConfig.password(),
+                    alias = SigningConfig.ALIAS,
+                    keyPassword = SigningConfig.password(),
                     workDir = work,
                     outputDir = getExternalFilesDir("output") ?: filesDir,
                     log = { line -> append(line) },

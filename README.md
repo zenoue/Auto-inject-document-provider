@@ -1,6 +1,11 @@
 # AutoDP Injector
 
-App Android tự động: chọn **mọi loại APK split** (`.xapk`, `.apks`, `.apkm`, `.apkx`, hoặc nhiều `.apk`) → **gộp** thành một APK → **chèn `DocumentsProvider`** (lộ thư mục `/data/data/<package>` qua SAF) → **ký lại** → xuất ra **`<package>-dp.apk`**. Chạy hoàn toàn trên điện thoại, không cần PC, không cần root.
+App Android, chạy hoàn toàn trên điện thoại, không cần PC/root:
+
+1. **Gộp + chèn DocumentsProvider:** chọn **mọi loại APK split** (`.xapk`, `.apks`, `.apkm`, `.apkx`, hoặc nhiều `.apk`) → gộp → chèn `DocumentsProvider` (lộ `/data/data/<package>` qua SAF) → ký → `<package>-dp.apk`.
+2. **Duyệt / Sửa file trong APK:** mở 1 `.apk`, xem toàn bộ entry; sửa file text, thay/xoá file nhị phân; đóng gói lại + ký → `<name>-edited.apk`.
+
+Mọi APK xuất ra đều được ký bằng danh tính **`nphzenoue12092002`**.
 
 > ⚠️ Chỉ dùng cho app của chính bạn hoặc app bạn được phép chỉnh sửa.
 
@@ -55,4 +60,6 @@ Test này chạy trong CI trước mỗi lần build.
 
 ## Ký
 
-Dùng keystore debug đóng sẵn `app/src/main/assets/debug.p12` (PKCS12, pass/alias: `android`/`autodp`) để quá trình tự động hoàn toàn. Lưu ý: ký bằng key khác key gốc → **không cài đè bản gốc / không lên Play được**; muốn vậy phải ký đúng key gốc.
+Keystore đóng sẵn `app/src/main/assets/debug.p12` — PKCS12 **legacy mode** (SHA-1 MAC + 3DES/RC2) để Android đọc được. Danh tính: alias / mật khẩu / CN đều là `nphzenoue12092002` (xem `core/.../SigningConfig.kt`, quy ước trong `CLAUDE.md`).
+
+Lưu ý: ký bằng key khác key gốc → **không cài đè bản gốc / không lên Play được**; app có kiểm tra tính toàn vẹn có thể từ chối chạy.
