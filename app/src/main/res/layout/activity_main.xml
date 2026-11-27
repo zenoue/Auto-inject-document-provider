@@ -25,12 +25,6 @@
         android:text="@string/share"
         android:visibility="gone" />
 
-    <Button
-        android:id="@+id/openEditor"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/open_editor" />
-
     <ProgressBar
         android:id="@+id/progress"
         style="?android:attr/progressBarStyleHorizontal"

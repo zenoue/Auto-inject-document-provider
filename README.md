@@ -2,8 +2,9 @@
 
 App Android, chạy hoàn toàn trên điện thoại, không cần PC/root:
 
-1. **Gộp + chèn DocumentsProvider:** chọn **mọi loại APK split** (`.xapk`, `.apks`, `.apkm`, `.apkx`, hoặc nhiều `.apk`) → gộp → chèn `DocumentsProvider` (lộ `/data/data/<package>` qua SAF) → ký → `<package>-dp.apk`.
-2. **Duyệt / Sửa file trong APK:** mở 1 `.apk`, xem toàn bộ entry; sửa file text, thay/xoá file nhị phân; đóng gói lại + ký → `<name>-edited.apk`.
+Chọn **mọi loại APK split** → gộp → chèn `DocumentsProvider` (lộ `/data/data/<package>` qua SAF) → ký → `<package>-dp.apk`. Nút chọn cho phép:
+- **Chọn file:** một bundle (`.xapk`/`.apks`/`.apkm`/`.apkx`) hoặc nhiều `.apk` cùng lúc.
+- **Chọn thư mục:** một thư mục chứa các `.apk` **đã giải nén/sửa sẵn** (app tự quét đệ quy mọi `.apk` trong đó).
 
 Mọi APK xuất ra đều được ký bằng danh tính **`nphzenoue12092002`**.
 

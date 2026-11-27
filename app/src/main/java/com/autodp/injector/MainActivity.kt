@@ -10,8 +10,10 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import com.autodp.core.SigningConfig
 import com.autodp.core.SplitApkPipeline
 import java.io.File
@@ -30,12 +32,14 @@ class MainActivity : AppCompatActivity() {
 
     private var outputFile: File? = null
 
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNullOrEmpty()) {
-            append(getString(R.string.cancelled))
-        } else {
-            process(uris)
-        }
+    /** Pick one or more apk / split-bundle files. */
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNullOrEmpty()) append(getString(R.string.cancelled)) else runPipeline(uris)
+    }
+
+    /** Pick a folder of already-extracted (optionally edited) .apk splits. */
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) append(getString(R.string.cancelled)) else collectFolderAndRun(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,21 +52,59 @@ class MainActivity : AppCompatActivity() {
         pickButton = findViewById(R.id.pick)
         shareButton = findViewById(R.id.share)
 
-        pickButton.setOnClickListener {
-            outputFile = null
-            shareButton.visibility = View.GONE
-            logView.text = ""
-            picker.launch(arrayOf("*/*"))
-        }
-
+        pickButton.setOnClickListener { showPickChooser() }
         shareButton.setOnClickListener { shareOutput() }
+    }
 
-        findViewById<Button>(R.id.openEditor).setOnClickListener {
-            startActivity(Intent(this, ApkEditorActivity::class.java))
+    private fun showPickChooser() {
+        val options = arrayOf(getString(R.string.pick_files), getString(R.string.pick_folder))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pick)
+            .setItems(options) { _, which ->
+                outputFile = null
+                shareButton.visibility = View.GONE
+                logView.text = ""
+                if (which == 0) filePicker.launch(arrayOf("*/*")) else folderPicker.launch(null)
+            }
+            .show()
+    }
+
+    /** Scans a picked tree for .apk files, then feeds them to the pipeline. */
+    private fun collectFolderAndRun(treeUri: Uri) {
+        setBusy(true)
+        append("Quét thư mục…")
+        thread {
+            try {
+                val root = DocumentFile.fromTreeUri(applicationContext, treeUri)
+                    ?: throw IllegalStateException("Không mở được thư mục")
+                val apks = ArrayList<Uri>()
+                collectApks(root, apks)
+                runOnUiThread {
+                    if (apks.isEmpty()) {
+                        append("Không tìm thấy file .apk trong thư mục.")
+                        setBusy(false)
+                    } else {
+                        append("Tìm thấy ${apks.size} file .apk trong thư mục.")
+                        runPipeline(apks)
+                    }
+                }
+            } catch (t: Throwable) {
+                runOnUiThread { append("❌ ${t.message}"); setBusy(false) }
+            }
         }
     }
 
-    private fun process(uris: List<Uri>) {
+    private fun collectApks(dir: DocumentFile, out: MutableList<Uri>) {
+        for (child in dir.listFiles()) {
+            if (child.isDirectory) {
+                collectApks(child, out)
+            } else if (child.isFile && child.name?.lowercase(Locale.US)?.endsWith(".apk") == true) {
+                out.add(child.uri)
+            }
+        }
+    }
+
+    private fun runPipeline(uris: List<Uri>) {
         setBusy(true)
         thread {
             try {
@@ -122,7 +164,7 @@ class MainActivity : AppCompatActivity() {
                 if (idx >= 0) return cursor.getString(idx)
             }
         }
-        return uri.lastPathSegment
+        return uri.lastPathSegment?.substringAfterLast('/')
     }
 
     private fun shareOutput() {

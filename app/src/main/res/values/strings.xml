@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AutoDP Injector</string>
-    <string name="pick">Chọn file APK / split (xapk, apks, apkm, apkx, apk)</string>
+    <string name="pick">Chọn APK / split</string>
+    <string name="pick_files">Chọn file (xapk, apks, apkm, apkx, hoặc nhiều .apk)</string>
+    <string name="pick_folder">Chọn thư mục apk đã giải nén / đã sửa</string>
     <string name="share">Chia sẻ / Cài đặt APK</string>
     <string name="success">Hoàn tất! Đã tạo file -dp.apk</string>
     <string name="failed">Thất bại</string>
-    <string name="cancelled">Đã huỷ chọn file.</string>
-    <string name="hint">Chọn một file bundle (xapk/apks/apkm/apkx) hoặc chọn nhiều file .apk cùng lúc. App sẽ tự gộp → chèn DocumentsProvider → ký và xuất ra &lt;package&gt;-dp.apk.</string>
-    <string name="open_editor">Duyệt / Sửa file trong APK</string>
-    <string name="editor_title">Trình sửa APK</string>
-    <string name="editor_hint">Chọn 1 file .apk để xem danh sách file bên trong. Chạm vào file text để sửa, file nhị phân để thay/xoá. Xong bấm Đóng gói &amp; Ký.</string>
-    <string name="pick_apk">Chọn file APK</string>
-    <string name="build_sign">Đóng gói &amp; Ký (-edited.apk)</string>
+    <string name="cancelled">Đã huỷ chọn.</string>
+    <string name="hint">Chọn một file bundle (xapk/apks/apkm/apkx), chọn nhiều file .apk, hoặc chọn cả thư mục chứa các apk đã giải nén/sửa. App sẽ tự gộp → chèn DocumentsProvider → ký → xuất ra &lt;package&gt;-dp.apk.</string>
 </resources>
