@@ -181,4 +181,53 @@ class PipelineTest {
         }
         root.deleteRecursively()
     }
+
+    @Test
+    fun packExtractedApkDirectoryAndSign() {
+        val root = File.createTempFile("autodp-pack", "").let { it.delete(); it.mkdirs(); it }
+
+        // Build a normal apk, then unzip it to simulate an "extracted APK" folder.
+        val apk = File(root, "src.apk")
+        buildApk(apk, null)
+        val extracted = File(root, "extracted").apply { mkdirs() }
+        unzip(apk, extracted)
+        assertTrue("extracted has manifest", ApkFolderBuilder.looksLikeExtractedApk(extracted))
+
+        val result = ApkFolderBuilder.buildAndSign(
+            sourceDir = extracted,
+            outputDir = File(root, "out"),
+            workDir = File(root, "work"),
+            keystore = { keystore() },
+            storePassword = SigningConfig.password(),
+            alias = SigningConfig.ALIAS,
+            keyPassword = SigningConfig.password(),
+            log = { println("· $it") },
+        )
+
+        assertEquals("package preserved", pkg, result.packageName)
+        val verify = ApkVerifier.Builder(result.output).build().verify()
+        assertTrue("signed", verify.isVerified)
+
+        java.util.zip.ZipFile(result.output).use { zip ->
+            assertNotNull("manifest repacked", zip.getEntry("AndroidManifest.xml"))
+            assertNotNull("dex repacked", zip.getEntry("classes.dex"))
+            assertNotNull("resources repacked", zip.getEntry("resources.arsc"))
+        }
+        root.deleteRecursively()
+    }
+
+    private fun unzip(apk: File, dir: File) {
+        java.util.zip.ZipInputStream(apk.inputStream().buffered()).use { zin ->
+            var entry = zin.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    val f = File(dir, entry.name)
+                    f.parentFile?.mkdirs()
+                    f.outputStream().use { zin.copyTo(it) }
+                }
+                zin.closeEntry()
+                entry = zin.nextEntry
+            }
+        }
+    }
 }

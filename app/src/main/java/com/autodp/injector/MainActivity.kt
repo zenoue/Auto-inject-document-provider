@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
+import com.autodp.core.ApkFolderBuilder
 import com.autodp.core.SigningConfig
 import com.autodp.core.SplitApkPipeline
 import java.io.File
@@ -37,9 +38,9 @@ class MainActivity : AppCompatActivity() {
         if (uris.isNullOrEmpty()) append(getString(R.string.cancelled)) else runPipeline(uris)
     }
 
-    /** Pick a folder: merge all .apk inside into one signed apk (no injection). */
+    /** Pick a folder: either an extracted-APK dir (repack) or a dir of .apk splits (merge), then sign. */
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) append(getString(R.string.cancelled)) else collectFolderAndMerge(uri)
+        if (uri == null) append(getString(R.string.cancelled)) else processFolder(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,27 +65,82 @@ class MainActivity : AppCompatActivity() {
         logView.text = ""
     }
 
-    /** Scans a picked tree for .apk files, then merges+signs them into one apk. */
-    private fun collectFolderAndMerge(treeUri: Uri) {
+    /**
+     * Handles a picked folder. If it is an extracted (unzipped) APK — has a top-level
+     * AndroidManifest.xml — repack the whole tree into one apk. Otherwise merge the .apk
+     * splits found inside. Either way, sign the result.
+     */
+    private fun processFolder(treeUri: Uri) {
         setBusy(true)
-        append("Quét thư mục…")
+        append("Đang đọc thư mục…")
         thread {
             try {
                 val root = DocumentFile.fromTreeUri(applicationContext, treeUri)
                     ?: throw IllegalStateException("Không mở được thư mục")
-                val apks = ArrayList<Uri>()
-                collectApks(root, apks)
-                runOnUiThread {
+                val ts = System.currentTimeMillis()
+                val outDir = getExternalFilesDir("output") ?: filesDir
+
+                if (root.findFile("AndroidManifest.xml")?.isFile == true) {
+                    append("Phát hiện APK đã giải nén → đóng gói lại + ký")
+                    val localDir = File(cacheDir, "packsrc_$ts")
+                    copyTree(root, localDir)
+                    val work = File(cacheDir, "packwork_$ts")
+                    val result = ApkFolderBuilder.buildAndSign(
+                        sourceDir = localDir,
+                        outputDir = outDir,
+                        workDir = work,
+                        keystore = { assets.open(SigningConfig.KEYSTORE_ASSET) },
+                        storePassword = SigningConfig.password(),
+                        alias = SigningConfig.ALIAS,
+                        keyPassword = SigningConfig.password(),
+                        log = { line -> append(line) },
+                    )
+                    localDir.deleteRecursively(); work.deleteRecursively()
+                    onSuccess(result.output)
+                } else {
+                    val apks = ArrayList<Uri>()
+                    collectApks(root, apks)
                     if (apks.isEmpty()) {
-                        append("Không tìm thấy file .apk trong thư mục.")
-                        setBusy(false)
-                    } else {
-                        append("Tìm thấy ${apks.size} file .apk trong thư mục.")
-                        runMergeSign(apks)
+                        runOnUiThread {
+                            append("Thư mục không có AndroidManifest.xml và cũng không có file .apk.")
+                            setBusy(false)
+                        }
+                        return@thread
                     }
+                    append("Tìm thấy ${apks.size} file .apk → gộp + ký")
+                    val work = File(cacheDir, "work_$ts")
+                    val inputs = copyInputs(apks, work)
+                    val result = SplitApkPipeline.mergeAndSign(
+                        inputs = inputs,
+                        keystore = { assets.open(SigningConfig.KEYSTORE_ASSET) },
+                        storePassword = SigningConfig.password(),
+                        alias = SigningConfig.ALIAS,
+                        keyPassword = SigningConfig.password(),
+                        workDir = work,
+                        outputDir = outDir,
+                        log = { line -> append(line) },
+                    )
+                    work.deleteRecursively()
+                    onSuccess(result.output)
                 }
             } catch (t: Throwable) {
-                runOnUiThread { append("❌ ${t.message}"); setBusy(false) }
+                onError(t)
+            }
+        }
+    }
+
+    /** Recursively copies a SAF tree into a local directory, preserving structure. */
+    private fun copyTree(src: DocumentFile, dest: File) {
+        dest.mkdirs()
+        for (child in src.listFiles()) {
+            val name = child.name ?: continue
+            val target = File(dest, name)
+            if (child.isDirectory) {
+                copyTree(child, target)
+            } else if (child.isFile) {
+                contentResolver.openInputStream(child.uri)?.use { input ->
+                    target.outputStream().use { input.copyTo(it) }
+                }
             }
         }
     }
@@ -110,31 +166,6 @@ class MainActivity : AppCompatActivity() {
                 val result = SplitApkPipeline.run(
                     inputs = inputs,
                     payloadDex = payloadDex,
-                    keystore = { assets.open(SigningConfig.KEYSTORE_ASSET) },
-                    storePassword = SigningConfig.password(),
-                    alias = SigningConfig.ALIAS,
-                    keyPassword = SigningConfig.password(),
-                    workDir = work,
-                    outputDir = getExternalFilesDir("output") ?: filesDir,
-                    log = { line -> append(line) },
-                )
-                work.deleteRecursively()
-                onSuccess(result.output)
-            } catch (t: Throwable) {
-                onError(t)
-            }
-        }
-    }
-
-    /** Folder-only: merge + sign (no injection) -> <package>-merged.apk */
-    private fun runMergeSign(uris: List<Uri>) {
-        setBusy(true)
-        thread {
-            try {
-                val work = File(cacheDir, "work_${System.currentTimeMillis()}")
-                val inputs = copyInputs(uris, work)
-                val result = SplitApkPipeline.mergeAndSign(
-                    inputs = inputs,
                     keystore = { assets.open(SigningConfig.KEYSTORE_ASSET) },
                     storePassword = SigningConfig.password(),
                     alias = SigningConfig.ALIAS,

@@ -7,5 +7,5 @@
     <string name="success">Hoàn tất!</string>
     <string name="failed">Thất bại</string>
     <string name="cancelled">Đã huỷ chọn.</string>
-    <string name="hint">• Nút trên: chọn file bundle (xapk/apks/apkm/apkx) hoặc nhiều .apk → gộp + chèn DocumentsProvider + ký → &lt;package&gt;-dp.apk.\n• Nút dưới: chọn thư mục chứa các .apk đã giải nén/sửa → chỉ gộp + ký → &lt;package&gt;-merged.apk.</string>
+    <string name="hint">• Nút trên: chọn file bundle (xapk/apks/apkm/apkx) hoặc nhiều .apk → gộp + chèn DocumentsProvider + ký → &lt;package&gt;-dp.apk.\n• Nút dưới: chọn thư mục → nếu là APK đã giải nén (có AndroidManifest.xml) thì đóng gói lại, nếu là thư mục chứa .apk thì gộp; rồi ký.</string>
 </resources>
