@@ -8,6 +8,7 @@ import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -136,6 +137,45 @@ class PipelineTest {
                 hasAttributeValue(action!!, "android.content.action.DOCUMENTS_PROVIDER"),
             )
             assertTrue("payload dex added", outModule.listDexFiles().size >= 2)
+        } finally {
+            outModule.close()
+        }
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun mergeAndSignProducesSignedApkWithoutProvider() {
+        val root = File.createTempFile("autodp-merge", "").let { it.delete(); it.mkdirs(); it }
+        val sampleDir = File(root, "sample").apply { mkdirs() }
+
+        val base = File(sampleDir, "base.apk")
+        val split = File(sampleDir, "split_config.xxhdpi.apk")
+        buildApk(base, null)
+        buildApk(split, "config.xxhdpi")
+
+        // Feed the two apks directly (as a "folder" of extracted splits).
+        val result = SplitApkPipeline.mergeAndSign(
+            inputs = listOf(base, split),
+            keystore = { keystore() },
+            storePassword = SigningConfig.password(),
+            alias = SigningConfig.ALIAS,
+            keyPassword = SigningConfig.password(),
+            workDir = File(root, "work"),
+            outputDir = File(root, "out"),
+            log = { println("· $it") },
+        )
+
+        assertTrue("output exists", result.output.exists() && result.output.length() > 0)
+        assertEquals("package preserved", pkg, result.packageName)
+        assertEquals("no authority (no injection)", "", result.authority)
+
+        val verify = ApkVerifier.Builder(result.output).build().verify()
+        assertTrue("signed", verify.isVerified)
+
+        val outModule = ApkModule.loadApkFile(result.output)
+        try {
+            // Merge-only must NOT inject a provider.
+            assertNull("no provider injected", findElement(outModule, "provider"))
         } finally {
             outModule.close()
         }

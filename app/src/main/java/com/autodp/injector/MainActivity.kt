@@ -10,7 +10,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -28,18 +27,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var progress: ProgressBar
     private lateinit var pickButton: Button
+    private lateinit var mergeButton: Button
     private lateinit var shareButton: Button
 
     private var outputFile: File? = null
 
-    /** Pick one or more apk / split-bundle files. */
+    /** Pick file(s): full pipeline = merge + inject DocumentsProvider + sign. */
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) append(getString(R.string.cancelled)) else runPipeline(uris)
     }
 
-    /** Pick a folder of already-extracted (optionally edited) .apk splits. */
+    /** Pick a folder: merge all .apk inside into one signed apk (no injection). */
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) append(getString(R.string.cancelled)) else collectFolderAndRun(uri)
+        if (uri == null) append(getString(R.string.cancelled)) else collectFolderAndMerge(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,27 +50,22 @@ class MainActivity : AppCompatActivity() {
         scroll = findViewById(R.id.scroll)
         progress = findViewById(R.id.progress)
         pickButton = findViewById(R.id.pick)
+        mergeButton = findViewById(R.id.merge)
         shareButton = findViewById(R.id.share)
 
-        pickButton.setOnClickListener { showPickChooser() }
+        pickButton.setOnClickListener { reset(); filePicker.launch(arrayOf("*/*")) }
+        mergeButton.setOnClickListener { reset(); folderPicker.launch(null) }
         shareButton.setOnClickListener { shareOutput() }
     }
 
-    private fun showPickChooser() {
-        val options = arrayOf(getString(R.string.pick_files), getString(R.string.pick_folder))
-        AlertDialog.Builder(this)
-            .setTitle(R.string.pick)
-            .setItems(options) { _, which ->
-                outputFile = null
-                shareButton.visibility = View.GONE
-                logView.text = ""
-                if (which == 0) filePicker.launch(arrayOf("*/*")) else folderPicker.launch(null)
-            }
-            .show()
+    private fun reset() {
+        outputFile = null
+        shareButton.visibility = View.GONE
+        logView.text = ""
     }
 
-    /** Scans a picked tree for .apk files, then feeds them to the pipeline. */
-    private fun collectFolderAndRun(treeUri: Uri) {
+    /** Scans a picked tree for .apk files, then merges+signs them into one apk. */
+    private fun collectFolderAndMerge(treeUri: Uri) {
         setBusy(true)
         append("Quét thư mục…")
         thread {
@@ -85,7 +80,7 @@ class MainActivity : AppCompatActivity() {
                         setBusy(false)
                     } else {
                         append("Tìm thấy ${apks.size} file .apk trong thư mục.")
-                        runPipeline(apks)
+                        runMergeSign(apks)
                     }
                 }
             } catch (t: Throwable) {
@@ -104,18 +99,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Full pipeline: merge + inject DocumentsProvider + sign -> <package>-dp.apk */
     private fun runPipeline(uris: List<Uri>) {
         setBusy(true)
         thread {
             try {
                 val work = File(cacheDir, "work_${System.currentTimeMillis()}")
-                val inputDir = File(work, "input").apply { mkdirs() }
-
-                append("Copying ${uris.size} file(s)…")
-                val inputs = uris.mapIndexed { index, uri -> copyToFile(uri, inputDir, index) }
-
+                val inputs = copyInputs(uris, work)
                 val payloadDex = assets.open("payload.dex").use { it.readBytes() }
-
                 val result = SplitApkPipeline.run(
                     inputs = inputs,
                     payloadDex = payloadDex,
@@ -127,23 +118,60 @@ class MainActivity : AppCompatActivity() {
                     outputDir = getExternalFilesDir("output") ?: filesDir,
                     log = { line -> append(line) },
                 )
-
                 work.deleteRecursively()
-
-                runOnUiThread {
-                    outputFile = result.output
-                    shareButton.visibility = View.VISIBLE
-                    append("\n✅ ${getString(R.string.success)}")
-                    append("→ ${result.output.absolutePath}")
-                    setBusy(false)
-                }
+                onSuccess(result.output)
             } catch (t: Throwable) {
-                runOnUiThread {
-                    append("\n❌ ${getString(R.string.failed)}: ${t.message}")
-                    append(t.stackTraceToString())
-                    setBusy(false)
-                }
+                onError(t)
             }
+        }
+    }
+
+    /** Folder-only: merge + sign (no injection) -> <package>-merged.apk */
+    private fun runMergeSign(uris: List<Uri>) {
+        setBusy(true)
+        thread {
+            try {
+                val work = File(cacheDir, "work_${System.currentTimeMillis()}")
+                val inputs = copyInputs(uris, work)
+                val result = SplitApkPipeline.mergeAndSign(
+                    inputs = inputs,
+                    keystore = { assets.open(SigningConfig.KEYSTORE_ASSET) },
+                    storePassword = SigningConfig.password(),
+                    alias = SigningConfig.ALIAS,
+                    keyPassword = SigningConfig.password(),
+                    workDir = work,
+                    outputDir = getExternalFilesDir("output") ?: filesDir,
+                    log = { line -> append(line) },
+                )
+                work.deleteRecursively()
+                onSuccess(result.output)
+            } catch (t: Throwable) {
+                onError(t)
+            }
+        }
+    }
+
+    private fun copyInputs(uris: List<Uri>, work: File): List<File> {
+        val inputDir = File(work, "input").apply { mkdirs() }
+        append("Copying ${uris.size} file(s)…")
+        return uris.mapIndexed { index, uri -> copyToFile(uri, inputDir, index) }
+    }
+
+    private fun onSuccess(output: File) {
+        runOnUiThread {
+            outputFile = output
+            shareButton.visibility = View.VISIBLE
+            append("\n✅ ${getString(R.string.success)}")
+            append("→ ${output.absolutePath}")
+            setBusy(false)
+        }
+    }
+
+    private fun onError(t: Throwable) {
+        runOnUiThread {
+            append("\n❌ ${getString(R.string.failed)}: ${t.message}")
+            append(t.stackTraceToString())
+            setBusy(false)
         }
     }
 
@@ -181,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     private fun setBusy(busy: Boolean) {
         progress.visibility = if (busy) View.VISIBLE else View.GONE
         pickButton.isEnabled = !busy
+        mergeButton.isEnabled = !busy
     }
 
     private fun append(line: String) {
