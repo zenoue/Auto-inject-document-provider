@@ -15,9 +15,26 @@ android {
         versionName "1.0"
     }
 
+    // Sign the app itself with the stable project identity (nphzenoue12092002) so every
+    // build/release has the SAME signature and can update over the previous install.
+    // Without this, each CI run signs with a fresh random debug key -> "App not installed".
+    signingConfigs {
+        stable {
+            storeFile file('src/main/assets/debug.p12')
+            storeType 'PKCS12'
+            storePassword 'nphzenoue12092002'
+            keyAlias 'nphzenoue12092002'
+            keyPassword 'nphzenoue12092002'
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.stable
         }
     }
 
